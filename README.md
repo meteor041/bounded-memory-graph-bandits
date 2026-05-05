@@ -1,56 +1,113 @@
-# 原论文仿真代码
+# Collaboratively Learning the Best Option on Graphs
 
-这个目录目前没有发现作者公开的原始代码仓库；这里提供的是按本地 PDF 中 Algorithm 1 和式 (6)(7) 重建的独立仿真实现，用来复现论文 Fig. 1 的连续时间随机过程和 ODE 对照曲线。
+Reproduction code for the simulation in:
 
-论文信息：
+> Lili Su, Martin Zubeldia, and Nancy Lynch. 2019.  
+> *Collaboratively Learning the Best Option on Graphs, Using Bounded Local Memory*.  
+> Proc. ACM Meas. Anal. Comput. Syst. 3, 1, Article 11.
 
-- Lili Su, Martin Zubeldia, Nancy Lynch. *Collaboratively Learning the Best Option on Graphs, Using Bounded Local Memory*. Proc. ACM Meas. Anal. Comput. Syst. 3(1), Article 11, 2019.
-- arXiv: <https://arxiv.org/abs/1811.03968>
+This repository contains an independent Python implementation of Algorithm 1 and the mean-field ODEs in Equations (6) and (7). It reproduces the style of Figure 1 from the paper: stochastic sample paths for the population fractions, plotted against the deterministic ODE trajectory.
+
+**Note:** this is not an official author release. It is a clean-room reproduction based on the paper text.
+
+## Preview
+
+![Figure 1 reproduction](outputs/figure1.svg)
+
+Default run parameters match the paper's Figure 1:
+
+| Parameter | Value |
+| --- | --- |
+| Agents | `N = 200` |
+| Clock rate | `lambda = 1` |
+| Uniform sampling | `mu = 0.2` |
+| Rewards | `p1 = 0.8`, `p2 = 0.4` |
+| Initial condition | `(y0, y1, y2) = (1, 0, 0)` |
+
+## Quick Start
+
+No third-party Python package is required.
+
+```bash
+python paper_simulation.py
+```
+
+The script writes:
+
+- `outputs/figure1.csv`: ODE values and stochastic sample paths
+- `outputs/figure1.svg`: SVG plot, generated without matplotlib
+
+## Examples
+
+Run the default complete-graph experiment:
+
+```bash
+python paper_simulation.py --graph complete --trajectories 5 --seed 7
+```
+
+Use a regular ring graph:
+
+```bash
+python paper_simulation.py --graph ring --degree 20
+```
+
+Use three arms:
+
+```bash
+python paper_simulation.py --reward-probs 0.8,0.4,0.2 --initial 1,0,0,0
+```
+
+Run for a longer time horizon:
+
+```bash
+python paper_simulation.py --t-max 30 --dt 0.05 --output-prefix longer_run
+```
+
+## Model
+
+The simulation follows the paper's continuous-time asynchronous update rule:
+
+1. Each agent has an independent Poisson clock with rate `lambda`.
+2. When an undecided agent wakes up, it samples a uniformly random arm with probability `mu`; otherwise it asks a random neighbor for a recommendation.
+3. When a decided agent wakes up, it asks a random neighbor for a recommendation.
+4. If the selected state is `0`, the agent pulls no arm. If the selected arm is `k > 0`, a Bernoulli reward with success probability `p_k` is drawn.
+5. On reward `1`, the agent updates its memory to the selected arm.
+
+The ODE solver implements Equations (6) and (7) using a fourth-order Runge-Kutta method.
+
+## Supported Graphs
+
+| Option | Description |
+| --- | --- |
+| `complete` | Complete graph, used by default |
+| `cycle` | Cycle graph |
+| `ring` | Regular ring lattice; set an even degree with `--degree` |
+
+## Files
+
+| Path | Purpose |
+| --- | --- |
+| `paper_simulation.py` | Simulation, ODE solver, CSV writer, and SVG plotter |
+| `outputs/figure1.csv` | Default reproduction data |
+| `outputs/figure1.svg` | Default reproduction plot |
+
+## References
+
+- Paper on arXiv: <https://arxiv.org/abs/1811.03968>
 - MIT CSAIL PDF: <https://groups.csail.mit.edu/tds/papers/Su-Lili/1811.03968.pdf>
+- ACM DOI: <https://doi.org/10.1145/3311082>
 
-## 运行
+## Citation
 
-默认参数对应论文 Fig. 1：
-
-- `N = 200`
-- `lambda = 1`
-- `mu = 0.2`
-- `p1 = 0.8, p2 = 0.4`
-- 初始条件 `(y0, y1, y2) = (1, 0, 0)`
-
-运行：
-
-```powershell
-python .\paper_simulation.py
+```bibtex
+@article{su2019collaboratively,
+  title = {Collaboratively Learning the Best Option on Graphs, Using Bounded Local Memory},
+  author = {Su, Lili and Zubeldia, Martin and Lynch, Nancy},
+  journal = {Proceedings of the ACM on Measurement and Analysis of Computing Systems},
+  volume = {3},
+  number = {1},
+  article = {11},
+  year = {2019},
+  publisher = {ACM}
+}
 ```
-
-输出：
-
-- `outputs\figure1.csv`：ODE 与随机样本路径数据
-- `outputs\figure1.svg`：无需 matplotlib 的矢量图
-
-## 常用参数
-
-```powershell
-python .\paper_simulation.py --graph complete --trajectories 5 --seed 7
-python .\paper_simulation.py --graph ring --degree 20
-python .\paper_simulation.py --reward-probs 0.8,0.4,0.2 --initial 1,0,0,0
-python .\paper_simulation.py --t-max 30 --dt 0.05 --output-prefix longer_run
-```
-
-支持的图：
-
-- `complete`：完全图，默认选项
-- `cycle`：环图
-- `ring`：规则环格，使用 `--degree` 指定偶数度
-
-## 实现对应关系
-
-`paper_simulation.py` 中的 `simulate_once` 实现论文 Algorithm 1：
-
-1. 所有 agent 的本地时钟是速率为 `lambda` 的 Poisson 过程；等价地，总事件率为 `N * lambda`，每次事件均匀选择一个 agent 更新。
-2. 若 agent 当前记忆状态 `M = 0`，以概率 `mu` 均匀随机选择一个 arm，否则按邻居推荐选择。
-3. 若 `M != 0`，直接按邻居推荐选择。
-4. 若选择 `c = 0`，不拉臂、不更新；若 `c > 0`，按 Bernoulli(`p_c`) 产生奖励，奖励为 1 时将记忆更新为 `c`。
-
-`solve_ode` 实现论文式 (6)(7)，用四阶 Runge-Kutta 积分生成确定性均场轨迹。
